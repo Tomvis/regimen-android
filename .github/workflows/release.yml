@@ -1,0 +1,29 @@
+# The build pushes its signed APKs to `staging` (one commit, replaced each time); this turns them into a release.
+name: release
+on:
+  push:
+    branches: [staging]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: release
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=$(cat name) code=$(cat code)
+          [[ $name =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{7}$ && $code =~ ^20[0-9]{8}$ ]]
+          sha256sum -c SHA256SUMS
+          if gh release view "v$name" >/dev/null 2>&1; then echo "v$name exists"; exit 0; fi
+          gh release create "v$name" --target main --title "Regimen $name ($code)" \
+            --notes "versionCode $code. Wear OS app: regimen-wear-$name.zip (one APK, same versionCode)." \
+            "regimen-$name.apk" "regimen-wear-$name.zip"
